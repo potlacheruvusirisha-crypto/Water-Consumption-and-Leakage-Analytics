@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Water Consumption &amp; Leakage Analytics</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #f0f4f8; --surface: #ffffff; --border: #dde3ea;
+    --text: #1a2332; --muted: #5a6a7e; --accent: #1d6fa4;
+    --accent2: #0ea5a0; --warn: #d97706; --danger: #dc2626;
+    --success: #16a34a; --low: #22c55e; --moderate: #3b82f6;
+    --high: #f59e0b; --veryhigh: #ef4444;
+  }
+  body { font-family: -apple-system,"Segoe UI",system-ui,sans-serif; background:var(--bg); color:var(--text); font-size:14px; line-height:1.6; min-height:100vh; }
+  header { background:linear-gradient(135deg,#0f4c81 0%,#1d6fa4 60%,#0ea5a0 100%); color:#fff; padding:28px 32px 22px; display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+  header .header-left h1 { font-size:22px; font-weight:700; }
+  header .header-left p  { font-size:13px; opacity:0.82; margin-top:4px; }
+  header .header-right   { text-align:right; font-size:12px; opacity:0.85; line-height:1.8; }
+  .page { max-width:1280px; margin:0 auto; padding:24px 20px 48px; }
+  .section-label { font-size:11px; font-weight:700; letter-spacing:0.9px; text-transform:uppercase; color:var(--muted); margin:28px 0 12px; border-left:3px solid var(--accent); padding-left:10px; }
+  .kpi-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:14px; }
+  .kpi-card { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:18px 18px 14px; display:flex; flex-direction:column; gap:6px; position:relative; overflow:hidden; }
+  .kpi-card::before { content:''; position:absolute; top:0; left:0; right:0; height:3px; background:var(--kpi-color,var(--accent)); border-radius:10px 10px 0 0; }
+  .kpi-card .kpi-label { font-size:11px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:0.5px; }
+  .kpi-card .kpi-value { font-size:26px; font-weight:700; color:var(--text); line-height:1.1; }
+  .kpi-card .kpi-sub   { font-size:12px; color:var(--muted); }
+  .kpi-card .kpi-badge { display:inline-flex; align-items:center; gap:4px; font-size:11px; font-weight:600; padding:2px 7px; border-radius:20px; width:fit-content; }
+  .badge-green  { background:#dcfce7; color:#15803d; }
+  .badge-red    { background:#fee2e2; color:#b91c1c; }
+  .badge-blue   { background:#dbeafe; color:#1d4ed8; }
+  .chart-grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+  @media(max-width:900px){ .chart-grid-2 { grid-template-columns:1fr; } }
+  .chart-card { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:20px; }
+  .chart-card h3 { font-size:13px; font-weight:600; color:var(--muted); margin-bottom:14px; }
+  .chart-wrap { position:relative; height:220px; }
+  .chart-wrap-tall { position:relative; height:260px; }
+  .table-card { background:var(--surface); border:1px solid var(--border); border-radius:10px; overflow:hidden; }
+  .table-card-header { padding:14px 18px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+  .table-card-header h3 { font-size:14px; font-weight:600; }
+  .table-wrap { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  thead th { background:#f8fafc; padding:10px 14px; text-align:left; font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:0.5px; border-bottom:1px solid var(--border); white-space:nowrap; }
+  tbody tr { border-bottom:1px solid #f1f5f9; transition:background 0.1s; }
+  tbody tr:hover { background:#f8fafc; }
+  tbody tr:last-child { border-bottom:none; }
+  td { padding:9px 14px; color:var(--text); }
+  .pill { display:inline-block; padding:2px 9px; border-radius:20px; font-size:11px; font-weight:600; white-space:nowrap; }
+  .pill-leak     { background:#fee2e2; color:#b91c1c; }
+  .pill-normal   { background:#dcfce7; color:#15803d; }
+  .pill-low      { background:#dcfce7; color:#15803d; }
+  .pill-moderate { background:#dbeafe; color:#1d4ed8; }
+  .pill-high     { background:#fef3c7; color:#b45309; }
+  .pill-veryhigh { background:#fee2e2; color:#b91c1c; }
+  .rec-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:14px; }
+  .rec-card { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:18px; display:flex; gap:14px; align-items:flex-start; }
+  .rec-num { width:32px; height:32px; min-width:32px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:14px; font-weight:700; color:#fff; background:var(--accent); }
+  .rec-body h4 { font-size:13px; font-weight:700; margin-bottom:5px; }
+  .rec-body p  { font-size:12px; color:var(--muted); line-height:1.55; }
+  .pred-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:14px; }
+  .pred-card { background:linear-gradient(135deg,#f0f9ff 0%,#e0f2fe 100%); border:1px solid #bae6fd; border-radius:10px; padding:16px 18px; }
+  .pred-card h4 { font-size:12px; font-weight:700; color:#0369a1; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:6px; }
+  .pred-card .pred-value { font-size:22px; font-weight:700; color:#0c4a6e; }
+  .pred-card .pred-note  { font-size:11px; color:#0369a1; margin-top:4px; }
+  .year-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
+  @media(max-width:700px){ .year-grid { grid-template-columns:1fr; } }
+  .year-card { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:16px 18px; }
+  .year-card h4 { font-size:16px; font-weight:700; margin-bottom:8px; color:var(--accent); }
+  .year-row { display:flex; justify-content:space-between; padding:4px 0; font-size:13px; border-bottom:1px solid #f1f5f9; }
+  .year-row:last-child { border-bottom:none; }
+  .year-row span:last-child { font-weight:600; }
+  .rating-bar-wrap { display:flex; flex-direction:column; gap:10px; padding-top:6px; }
+  .rating-row { display:flex; align-items:center; gap:10px; }
+  .rating-label { font-size:12px; font-weight:600; width:70px; text-align:right; color:var(--muted); }
+  .rating-track { flex:1; height:12px; background:#f1f5f9; border-radius:20px; overflow:hidden; }
+  .rating-fill  { height:100%; border-radius:20px; }
+  .rating-count { font-size:12px; font-weight:700; width:30px; text-align:right; }
+  footer { text-align:center; font-size:11px; color:var(--muted); padding:18px 20px; border-top:1px solid var(--border); background:var(--surface); margin-top:32px; }
+  .search-box { padding:5px 10px; border:1px solid var(--border); border-radius:6px; font-size:12px; outline:none; color:var(--text); }
+  .search-box:focus { border-color:var(--accent); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <h1>💧 Water Consumption &amp; Leakage Analytics</h1>
+    <p>Comprehensive analysis across North, South, East, West &amp; Central Zones &nbsp;|&nbsp; 2023 – 2025</p>
+  </div>
+  <div class="header-right">
+    <div><strong>Total Records</strong> &nbsp; 100</div>
+    <div><strong>Period</strong> &nbsp; Jan 2023 – Dec 2025</div>
+    <div><strong>Meters</strong> &nbsp; MTR001 – MTR025</div>
+  </div>
+</header>
+
+<div class="page">
+
+  <div class="section-label">Key Performance Indicators</div>
+  <div class="kpi-grid">
+    <div class="kpi-card" style="--kpi-color:#1d6fa4">
+      <div class="kpi-label">Total Consumption</div>
+      <div class="kpi-value">169,159</div>
+      <div class="kpi-sub">Litres &nbsp;(100 readings)</div>
+    </div>
+    <div class="kpi-card" style="--kpi-color:#dc2626">
+      <div class="kpi-label">Total Est. Leakage</div>
+      <div class="kpi-value">11,417</div>
+      <div class="kpi-sub">Litres &nbsp;(27 leak events)</div>
+      <span class="kpi-badge badge-red">6.75% loss rate</span>
+    </div>
+    <div class="kpi-card" style="--kpi-color:#16a34a">
+      <div class="kpi-label">Avg Consumption</div>
+      <div class="kpi-value">1,692</div>
+      <div class="kpi-sub">Litres per reading</div>
+    </div>
+    <div class="kpi-card" style="--kpi-color:#d97706">
+      <div class="kpi-label">Avg Leakage</div>
+      <div class="kpi-value">114</div>
+      <div class="kpi-sub">Litres per reading</div>
+    </div>
+    <div class="kpi-card" style="--kpi-color:#7c3aed">
+      <div class="kpi-label">Max Consumption</div>
+      <div class="kpi-value">3,134</div>
+      <div class="kpi-sub">ID #38 · East Zone · MTR013</div>
+      <span class="kpi-badge badge-blue">2024-02-04</span>
+    </div>
+    <div class="kpi-card" style="--kpi-color:#0ea5a0">
+      <div class="kpi-label">Min Consumption</div>
+      <div class="kpi-value">697</div>
+      <div class="kpi-sub">ID #27 · South Zone · MTR002</div>
+      <span class="kpi-badge badge-blue">2023-10-15</span>
+    </div>
+    <div class="kpi-card" style="--kpi-color:#dc2626">
+      <div class="kpi-label">Leak Detected</div>
+      <div class="kpi-value">27</div>
+      <div class="kpi-sub">Out of 100 readings</div>
+      <span class="kpi-badge badge-red">27% of records</span>
+    </div>
+    <div class="kpi-card" style="--kpi-color:#16a34a">
+      <div class="kpi-label">Normal Status</div>
+      <div class="kpi-value">73</div>
+      <div class="kpi-sub">Out of 100 readings</div>
+      <span class="kpi-badge badge-green">73% of records</span>
+    </div>
+  </div>
+
+  <div class="section-label">Year-Wise Summary</div>
+  <div class="year-grid">
+    <div class="year-card">
+      <h4>2023</h4>
+      <div class="year-row"><span>Readings</span><span>34</span></div>
+      <div class="year-row"><span>Consumption (L)</span><span>55,335</span></div>
+      <div class="year-row"><span>Leakage (L)</span><span>3,435</span></div>
+      <div class="year-row"><span>Leakage %</span><span>6.21%</span></div>
+    </div>
+    <div class="year-card">
+      <h4>2024 <small style="font-size:11px;color:var(--warn)">▲ 4.32% cons.</small></h4>
+      <div class="year-row"><span>Readings</span><span>33</span></div>
+      <div class="year-row"><span>Consumption (L)</span><span>57,724</span></div>
+      <div class="year-row"><span>Leakage (L)</span><span>5,334</span></div>
+      <div class="year-row"><span>Leakage %</span><span>9.24%</span></div>
+    </div>
+    <div class="year-card">
+      <h4>2025 <small style="font-size:11px;color:var(--success)">▼ 2.81% cons.</small></h4>
+      <div class="year-row"><span>Readings</span><span>33</span></div>
+      <div class="year-row"><span>Consumption (L)</span><span>56,100</span></div>
+      <div class="year-row"><span>Leakage (L)</span><span>2,648</span></div>
+      <div class="year-row"><span>Leakage %</span><span>4.72%</span></div>
+    </div>
+  </div>
+
+  <div class="section-label">Consumption &amp; Leakage Trends</div>
+  <div class="chart-grid-2">
+    <div class="chart-card">
+      <h3>Annual Consumption vs Leakage (Litres)</h3>
+      <div class="chart-wrap"><canvas id="chartYearBar"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h3>Leakage Status Distribution</h3>
+      <div class="chart-wrap"><canvas id="chartLeakPie"></canvas></div>
+    </div>
+  </div>
+
+  <div class="chart-grid-2" style="margin-top:18px">
+    <div class="chart-card">
+      <h3>Estimated Leakage by Zone (Litres)</h3>
+      <div class="chart-wrap"><canvas id="chartZoneLeak"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h3>Consumption per Reading (Trend Line)</h3>
+      <div class="chart-wrap"><canvas id="chartTrend"></canvas></div>
+    </div>
+  </div>
+
+  <div class="section-label">Consumption Ratings (Quartile-Based)</div>
+  <div class="chart-grid-2">
+    <div class="chart-card">
+      <h3>Rating Distribution (Count)</h3>
+      <div class="chart-wrap"><canvas id="chartRatingBar"></canvas></div>
+    </div>
+    <div class="chart-card" style="display:flex;flex-direction:column;justify-content:center">
+      <h3>Rating Breakdown</h3>
+      <div class="rating-bar-wrap" id="ratingBars"></div>
+      <div style="margin-top:16px;font-size:12px;color:var(--muted);line-height:1.8;padding:10px;background:#f8fafc;border-radius:8px;border:1px solid var(--border)">
+        <strong>Quartile Thresholds</strong><br/>
+        Q1 (Low ≤) &nbsp;<strong>1,106 L</strong><br/>
+        Q2 (Moderate ≤) &nbsp;<strong>1,587 L</strong><br/>
+        Q3 (High ≤) &nbsp;<strong>2,314 L</strong><br/>
+        Very High &nbsp;<strong>&gt; 2,314 L</strong>
+      </div>
+    </div>
+  </div>
+
+  <div class="section-label">Detailed Records</div>
+  <div class="table-card">
+    <div class="table-card-header">
+      <h3>All 100 Readings</h3>
+      <input class="search-box" id="tableSearch" type="text" placeholder="Search area, meter, status…" oninput="filterTable()" />
+    </div>
+    <div class="table-wrap">
+      <table id="mainTable">
+        <thead>
+          <tr>
+            <th>#</th><th>Area</th><th>Meter ID</th><th>Date</th><th>Year</th>
+            <th>Consumption (L)</th><th>Pressure (bar)</th><th>Supply Hrs</th>
+            <th>Leakage Status</th><th>Est. Leakage (L)</th><th>Rating</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="section-label">Top 3 Actionable Recommendations</div>
+  <div class="rec-grid">
+    <div class="rec-card">
+      <div class="rec-num">1</div>
+      <div class="rec-body">
+        <h4>Target East Zone for Leak Repairs</h4>
+        <p>East Zone has the highest estimated leakage of <strong>3,778 L</strong> — the largest of all five zones. Prioritise immediate pipe inspection and pressure audits on meters MTR003, MTR008, MTR013, and MTR018 to prevent further loss.</p>
+      </div>
+    </div>
+    <div class="rec-card">
+      <div class="rec-num" style="background:var(--warn)">2</div>
+      <div class="rec-body">
+        <h4>Reduce 2024 Peak Leakage Reoccurrence</h4>
+        <p>Leakage spiked by <strong>+55.28%</strong> from 2023 to 2024, reaching 5,334 L. While 2025 showed a recovery (−50.36%), the underlying causes must be systematically addressed before the next cycle.</p>
+      </div>
+    </div>
+    <div class="rec-card">
+      <div class="rec-num" style="background:var(--danger)">3</div>
+      <div class="rec-body">
+        <h4>Monitor Very High Consumption Meters</h4>
+        <p><strong>24 readings</strong> fall in the Very High bracket (&gt;2,314 L). 7 of the 27 leak events occurred in this tier. Deploying smart meters with real-time alerts would catch anomalies before they escalate.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="section-label">Predictions &amp; Forecasts</div>
+  <div class="pred-grid" id="predCards"></div>
+  <div class="chart-grid-2" style="margin-top:18px">
+    <div class="chart-card">
+      <h3>Forecast: Consumption Trend (2026)</h3>
+      <div class="chart-wrap-tall"><canvas id="chartForecast"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h3>Leakage Rate (%) per Year + Forecast</h3>
+      <div class="chart-wrap-tall"><canvas id="chartLeakRate"></canvas></div>
+    </div>
+  </div>
+
+</div>
+
+<footer>Made with IBM Bob</footer>
+
+<script>
+const records = [
+  {id:1,area:"North Zone",meter:"MTR001",date:"2023-01-01",year:2023,cons:1106,pressure:1.6,hours:8,status:"Leak Detected",leakage:222},
+  {id:2,area:"South Zone",meter:"MTR002",date:"2023-01-12",year:2023,cons:1069,pressure:4.21,hours:12,status:"Leak Detected",leakage:512},
+  {id:3,area:"East Zone",meter:"MTR003",date:"2023-01-23",year:2023,cons:780,pressure:1.62,hours:7,status:"Leak Detected",leakage:107},
+  {id:4,area:"West Zone",meter:"MTR004",date:"2023-02-03",year:2023,cons:2948,pressure:2.30,hours:12,status:"Normal",leakage:0},
+  {id:5,area:"Central Zone",meter:"MTR005",date:"2023-02-14",year:2023,cons:2489,pressure:3.86,hours:4,status:"Normal",leakage:0},
+  {id:6,area:"North Zone",meter:"MTR006",date:"2023-02-25",year:2023,cons:1303,pressure:4.29,hours:9,status:"Normal",leakage:0},
+  {id:7,area:"South Zone",meter:"MTR007",date:"2023-03-08",year:2023,cons:1531,pressure:5.33,hours:9,status:"Leak Detected",leakage:469},
+  {id:8,area:"East Zone",meter:"MTR008",date:"2023-03-19",year:2023,cons:1046,pressure:2.94,hours:9,status:"Normal",leakage:0},
+  {id:9,area:"West Zone",meter:"MTR009",date:"2023-03-30",year:2023,cons:827,pressure:4.42,hours:12,status:"Leak Detected",leakage:467},
+  {id:10,area:"Central Zone",meter:"MTR010",date:"2023-04-10",year:2023,cons:972,pressure:3.71,hours:9,status:"Normal",leakage:0},
+  {id:11,area:"North Zone",meter:"MTR011",date:"2023-04-21",year:2023,cons:934,pressure:1.68,hours:7,status:"Normal",leakage:0},
+  {id:12,area:"South Zone",meter:"MTR012",date:"2023-05-02",year:2023,cons:976,pressure:4.92,hours:5,status:"Normal",leakage:0},
+  {id:13,area:"East Zone",meter:"MTR013",date:"2023-05-13",year:2023,cons:2507,pressure:4.04,hours:9,status:"Leak Detected",leakage:443},
+  {id:14,area:"West Zone",meter:"MTR014",date:"2023-05-24",year:2023,cons:1508,pressure:4.18,hours:5,status:"Normal",leakage:0},
+  {id:15,area:"Central Zone",meter:"MTR015",date:"2023-06-04",year:2023,cons:1350,pressure:3.64,hours:7,status:"Leak Detected",leakage:468},
+  {id:16,area:"North Zone",meter:"MTR016",date:"2023-06-15",year:2023,cons:1755,pressure:5.46,hours:12,status:"Normal",leakage:0},
+  {id:17,area:"South Zone",meter:"MTR017",date:"2023-06-26",year:2023,cons:1978,pressure:4.87,hours:4,status:"Normal",leakage:0},
+  {id:18,area:"East Zone",meter:"MTR018",date:"2023-07-08",year:2023,cons:781,pressure:4.72,hours:10,status:"Normal",leakage:0},
+  {id:19,area:"West Zone",meter:"MTR019",date:"2023-07-19",year:2023,cons:1514,pressure:5.15,hours:9,status:"Normal",leakage:0},
+  {id:20,area:"Central Zone",meter:"MTR020",date:"2023-07-30",year:2023,cons:2694,pressure:3.08,hours:11,status:"Leak Detected",leakage:222},
+  {id:21,area:"North Zone",meter:"MTR021",date:"2023-08-10",year:2023,cons:1660,pressure:4.48,hours:12,status:"Normal",leakage:0},
+  {id:22,area:"South Zone",meter:"MTR022",date:"2023-08-21",year:2023,cons:3044,pressure:3.21,hours:10,status:"Normal",leakage:0},
+  {id:23,area:"East Zone",meter:"MTR023",date:"2023-09-01",year:2023,cons:1216,pressure:3.54,hours:5,status:"Normal",leakage:0},
+  {id:24,area:"West Zone",meter:"MTR024",date:"2023-09-12",year:2023,cons:1099,pressure:2.11,hours:6,status:"Normal",leakage:0},
+  {id:25,area:"Central Zone",meter:"MTR025",date:"2023-09-23",year:2023,cons:2379,pressure:3.89,hours:10,status:"Normal",leakage:0},
+  {id:26,area:"North Zone",meter:"MTR001",date:"2023-10-04",year:2023,cons:2567,pressure:3.62,hours:12,status:"Normal",leakage:0},
+  {id:27,area:"South Zone",meter:"MTR002",date:"2023-10-15",year:2023,cons:697,pressure:4.22,hours:5,status:"Normal",leakage:0},
+  {id:28,area:"East Zone",meter:"MTR003",date:"2023-10-26",year:2023,cons:2849,pressure:4.50,hours:9,status:"Leak Detected",leakage:525},
+  {id:29,area:"West Zone",meter:"MTR004",date:"2023-11-06",year:2023,cons:1297,pressure:3.31,hours:8,status:"Normal",leakage:0},
+  {id:30,area:"Central Zone",meter:"MTR005",date:"2023-11-17",year:2023,cons:1381,pressure:3.53,hours:5,status:"Normal",leakage:0},
+  {id:31,area:"North Zone",meter:"MTR006",date:"2023-11-28",year:2023,cons:1872,pressure:4.87,hours:12,status:"Normal",leakage:0},
+  {id:32,area:"South Zone",meter:"MTR007",date:"2023-12-09",year:2023,cons:1276,pressure:3.00,hours:6,status:"Normal",leakage:0},
+  {id:33,area:"East Zone",meter:"MTR008",date:"2023-12-20",year:2023,cons:2822,pressure:5.17,hours:9,status:"Normal",leakage:0},
+  {id:34,area:"West Zone",meter:"MTR009",date:"2023-12-31",year:2023,cons:1108,pressure:5.22,hours:8,status:"Normal",leakage:0},
+  {id:35,area:"Central Zone",meter:"MTR010",date:"2024-01-01",year:2024,cons:1636,pressure:5.01,hours:5,status:"Leak Detected",leakage:577},
+  {id:36,area:"North Zone",meter:"MTR011",date:"2024-01-12",year:2024,cons:933,pressure:5.41,hours:12,status:"Normal",leakage:0},
+  {id:37,area:"South Zone",meter:"MTR012",date:"2024-01-24",year:2024,cons:1175,pressure:4.14,hours:12,status:"Leak Detected",leakage:620},
+  {id:38,area:"East Zone",meter:"MTR013",date:"2024-02-04",year:2024,cons:3134,pressure:3.19,hours:7,status:"Normal",leakage:0},
+  {id:39,area:"West Zone",meter:"MTR014",date:"2024-02-16",year:2024,cons:1473,pressure:4.35,hours:10,status:"Normal",leakage:0},
+  {id:40,area:"Central Zone",meter:"MTR015",date:"2024-02-27",year:2024,cons:2179,pressure:3.25,hours:12,status:"Normal",leakage:0},
+  {id:41,area:"North Zone",meter:"MTR016",date:"2024-03-09",year:2024,cons:1665,pressure:2.40,hours:9,status:"Leak Detected",leakage:647},
+  {id:42,area:"South Zone",meter:"MTR017",date:"2024-03-21",year:2024,cons:1592,pressure:3.85,hours:4,status:"Leak Detected",leakage:140},
+  {id:43,area:"East Zone",meter:"MTR018",date:"2024-04-01",year:2024,cons:1587,pressure:1.77,hours:4,status:"Normal",leakage:0},
+  {id:44,area:"West Zone",meter:"MTR019",date:"2024-04-12",year:2024,cons:940,pressure:3.56,hours:8,status:"Normal",leakage:0},
+  {id:45,area:"Central Zone",meter:"MTR020",date:"2024-04-24",year:2024,cons:1527,pressure:3.66,hours:11,status:"Normal",leakage:0},
+  {id:46,area:"North Zone",meter:"MTR021",date:"2024-05-05",year:2024,cons:2587,pressure:4.73,hours:7,status:"Leak Detected",leakage:521},
+  {id:47,area:"South Zone",meter:"MTR022",date:"2024-05-16",year:2024,cons:2101,pressure:3.19,hours:11,status:"Normal",leakage:0},
+  {id:48,area:"East Zone",meter:"MTR023",date:"2024-05-28",year:2024,cons:871,pressure:4.19,hours:5,status:"Leak Detected",leakage:427},
+  {id:49,area:"West Zone",meter:"MTR024",date:"2024-06-08",year:2024,cons:1097,pressure:2.49,hours:7,status:"Normal",leakage:0},
+  {id:50,area:"Central Zone",meter:"MTR025",date:"2024-06-20",year:2024,cons:1224,pressure:3.19,hours:8,status:"Normal",leakage:0},
+  {id:51,area:"North Zone",meter:"MTR001",date:"2024-07-01",year:2024,cons:958,pressure:3.27,hours:12,status:"Leak Detected",leakage:633},
+  {id:52,area:"South Zone",meter:"MTR002",date:"2024-07-12",year:2024,cons:710,pressure:5.38,hours:7,status:"Leak Detected",leakage:577},
+  {id:53,area:"East Zone",meter:"MTR003",date:"2024-07-24",year:2024,cons:2621,pressure:2.35,hours:10,status:"Normal",leakage:0},
+  {id:54,area:"West Zone",meter:"MTR004",date:"2024-08-04",year:2024,cons:1324,pressure:3.02,hours:10,status:"Normal",leakage:0},
+  {id:55,area:"Central Zone",meter:"MTR005",date:"2024-08-16",year:2024,cons:2513,pressure:2.64,hours:12,status:"Normal",leakage:0},
+  {id:56,area:"North Zone",meter:"MTR006",date:"2024-08-27",year:2024,cons:2643,pressure:2.12,hours:8,status:"Leak Detected",leakage:139},
+  {id:57,area:"South Zone",meter:"MTR007",date:"2024-09-07",year:2024,cons:3022,pressure:4.44,hours:4,status:"Normal",leakage:0},
+  {id:58,area:"East Zone",meter:"MTR008",date:"2024-09-19",year:2024,cons:884,pressure:1.70,hours:11,status:"Normal",leakage:0},
+  {id:59,area:"West Zone",meter:"MTR009",date:"2024-09-30",year:2024,cons:2825,pressure:2.13,hours:12,status:"Leak Detected",leakage:270},
+  {id:60,area:"Central Zone",meter:"MTR010",date:"2024-10-11",year:2024,cons:930,pressure:3.88,hours:7,status:"Normal",leakage:0},
+  {id:61,area:"North Zone",meter:"MTR011",date:"2024-10-23",year:2024,cons:2983,pressure:2.48,hours:4,status:"Normal",leakage:0},
+  {id:62,area:"South Zone",meter:"MTR012",date:"2024-11-03",year:2024,cons:2367,pressure:4.13,hours:12,status:"Normal",leakage:0},
+  {id:63,area:"East Zone",meter:"MTR013",date:"2024-11-14",year:2024,cons:1718,pressure:2.32,hours:9,status:"Leak Detected",leakage:485},
+  {id:64,area:"West Zone",meter:"MTR014",date:"2024-11-26",year:2024,cons:1186,pressure:4.19,hours:8,status:"Normal",leakage:0},
+  {id:65,area:"Central Zone",meter:"MTR015",date:"2024-12-07",year:2024,cons:947,pressure:1.54,hours:5,status:"Leak Detected",leakage:298},
+  {id:66,area:"North Zone",meter:"MTR016",date:"2024-12-19",year:2024,cons:2722,pressure:2.56,hours:9,status:"Normal",leakage:0},
+  {id:67,area:"South Zone",meter:"MTR017",date:"2024-12-30",year:2024,cons:1650,pressure:2.98,hours:6,status:"Normal",leakage:0},
+  {id:68,area:"East Zone",meter:"MTR018",date:"2025-01-01",year:2025,cons:2875,pressure:4.31,hours:12,status:"Leak Detected",leakage:647},
+  {id:69,area:"West Zone",meter:"MTR019",date:"2025-01-12",year:2025,cons:1876,pressure:5.23,hours:5,status:"Normal",leakage:0},
+  {id:70,area:"Central Zone",meter:"MTR020",date:"2025-01-24",year:2025,cons:1200,pressure:2.56,hours:5,status:"Normal",leakage:0},
+  {id:71,area:"North Zone",meter:"MTR021",date:"2025-02-04",year:2025,cons:1286,pressure:2.59,hours:7,status:"Normal",leakage:0},
+  {id:72,area:"South Zone",meter:"MTR022",date:"2025-02-16",year:2025,cons:1483,pressure:4.25,hours:8,status:"Normal",leakage:0},
+  {id:73,area:"East Zone",meter:"MTR023",date:"2025-02-27",year:2025,cons:1678,pressure:5.12,hours:4,status:"Leak Detected",leakage:513},
+  {id:74,area:"West Zone",meter:"MTR024",date:"2025-03-10",year:2025,cons:1783,pressure:1.68,hours:9,status:"Normal",leakage:0},
+  {id:75,area:"Central Zone",meter:"MTR025",date:"2025-03-22",year:2025,cons:1722,pressure:2.15,hours:11,status:"Normal",leakage:0},
+  {id:76,area:"North Zone",meter:"MTR001",date:"2025-04-02",year:2025,cons:2401,pressure:3.74,hours:5,status:"Leak Detected",leakage:232},
+  {id:77,area:"South Zone",meter:"MTR002",date:"2025-04-13",year:2025,cons:2884,pressure:1.64,hours:9,status:"Normal",leakage:0},
+  {id:78,area:"East Zone",meter:"MTR003",date:"2025-04-25",year:2025,cons:1256,pressure:3.22,hours:4,status:"Normal",leakage:0},
+  {id:79,area:"West Zone",meter:"MTR004",date:"2025-05-06",year:2025,cons:813,pressure:5.10,hours:7,status:"Normal",leakage:0},
+  {id:80,area:"Central Zone",meter:"MTR005",date:"2025-05-17",year:2025,cons:1071,pressure:2.91,hours:12,status:"Normal",leakage:0},
+  {id:81,area:"North Zone",meter:"MTR006",date:"2025-05-29",year:2025,cons:2314,pressure:5.40,hours:6,status:"Normal",leakage:0},
+  {id:82,area:"South Zone",meter:"MTR007",date:"2025-06-09",year:2025,cons:1619,pressure:4.96,hours:6,status:"Normal",leakage:0},
+  {id:83,area:"East Zone",meter:"MTR008",date:"2025-06-21",year:2025,cons:751,pressure:2.22,hours:9,status:"Normal",leakage:0},
+  {id:84,area:"West Zone",meter:"MTR009",date:"2025-07-02",year:2025,cons:2336,pressure:4.71,hours:7,status:"Normal",leakage:0},
+  {id:85,area:"Central Zone",meter:"MTR010",date:"2025-07-13",year:2025,cons:1092,pressure:3.03,hours:4,status:"Normal",leakage:0},
+  {id:86,area:"North Zone",meter:"MTR011",date:"2025-07-25",year:2025,cons:1561,pressure:2.30,hours:11,status:"Normal",leakage:0},
+  {id:87,area:"South Zone",meter:"MTR012",date:"2025-08-05",year:2025,cons:1582,pressure:2.39,hours:7,status:"Normal",leakage:0},
+  {id:88,area:"East Zone",meter:"MTR013",date:"2025-08-17",year:2025,cons:1791,pressure:4.96,hours:8,status:"Normal",leakage:0},
+  {id:89,area:"West Zone",meter:"MTR014",date:"2025-08-28",year:2025,cons:2736,pressure:3.10,hours:12,status:"Normal",leakage:0},
+  {id:90,area:"Central Zone",meter:"MTR015",date:"2025-09-08",year:2025,cons:763,pressure:1.96,hours:8,status:"Leak Detected",leakage:351},
+  {id:91,area:"North Zone",meter:"MTR016",date:"2025-09-20",year:2025,cons:806,pressure:1.93,hours:10,status:"Normal",leakage:0},
+  {id:92,area:"South Zone",meter:"MTR017",date:"2025-10-01",year:2025,cons:1934,pressure:3.25,hours:12,status:"Leak Detected",leakage:274},
+  {id:93,area:"East Zone",meter:"MTR018",date:"2025-10-12",year:2025,cons:1693,pressure:1.68,hours:10,status:"Leak Detected",leakage:631},
+  {id:94,area:"West Zone",meter:"MTR019",date:"2025-10-24",year:2025,cons:1457,pressure:2.96,hours:5,status:"Normal",leakage:0},
+  {id:95,area:"Central Zone",meter:"MTR020",date:"2025-11-04",year:2025,cons:2002,pressure:3.99,hours:5,status:"Normal",leakage:0},
+  {id:96,area:"North Zone",meter:"MTR021",date:"2025-11-15",year:2025,cons:1880,pressure:3.53,hours:10,status:"Normal",leakage:0},
+  {id:97,area:"South Zone",meter:"MTR022",date:"2025-11-27",year:2025,cons:1861,pressure:3.72,hours:7,status:"Normal",leakage:0},
+  {id:98,area:"East Zone",meter:"MTR023",date:"2025-12-08",year:2025,cons:2202,pressure:4.21,hours:6,status:"Normal",leakage:0},
+  {id:99,area:"West Zone",meter:"MTR024",date:"2025-12-20",year:2025,cons:1882,pressure:3.12,hours:4,status:"Normal",leakage:0},
+  {id:100,area:"Central Zone",meter:"MTR025",date:"2025-12-31",year:2025,cons:1510,pressure:3.22,hours:9,status:"Normal",leakage:0}
+];
+
+const Q1=1106,Q2=1587,Q3=2314;
+function getRating(c){ if(c<=Q1)return"Low"; if(c<=Q2)return"Moderate"; if(c<=Q3)return"High"; return"Very High"; }
+function ratingPill(r){ const cls=r==="Low"?"low":r==="Moderate"?"moderate":r==="High"?"high":"veryhigh"; return`<span class="pill pill-${cls}">${r}</span>`; }
+
+function renderTable(data){
+  document.getElementById("tableBody").innerHTML=data.map(r=>`
+    <tr>
+      <td>${r.id}</td><td>${r.area}</td><td>${r.meter}</td><td>${r.date}</td><td>${r.year}</td>
+      <td><strong>${r.cons.toLocaleString()}</strong></td>
+      <td>${r.pressure.toFixed(2)}</td><td>${r.hours}</td>
+      <td><span class="pill ${r.status==='Leak Detected'?'pill-leak':'pill-normal'}">${r.status}</span></td>
+      <td>${r.leakage>0?'<strong style="color:#dc2626">'+r.leakage.toLocaleString()+'</strong>':'<span style="color:#9ca3af">0</span>'}</td>
+      <td>${ratingPill(getRating(r.cons))}</td>
+    </tr>`).join('');
+}
+renderTable(records);
+
+function filterTable(){
+  const q=document.getElementById("tableSearch").value.toLowerCase();
+  renderTable(records.filter(r=>r.area.toLowerCase().includes(q)||r.meter.toLowerCase().includes(q)||r.status.toLowerCase().includes(q)||r.date.includes(q)||String(r.year).includes(q)));
+}
+
+const ratingData=[{label:"Low",count:26,color:"#22c55e"},{label:"Moderate",count:25,color:"#3b82f6"},{label:"High",count:25,color:"#f59e0b"},{label:"Very High",count:24,color:"#ef4444"}];
+document.getElementById("ratingBars").innerHTML=ratingData.map(r=>`
+  <div class="rating-row">
+    <div class="rating-label">${r.label}</div>
+    <div class="rating-track"><div class="rating-fill" style="width:${r.count}%;background:${r.color}"></div></div>
+    <div class="rating-count">${r.count}</div>
+  </div>`).join('');
+
+document.getElementById("predCards").innerHTML=`
+  <div class="pred-card"><h4>2026 Consumption Forecast</h4><div class="pred-value">≈ 56,527 L</div><div class="pred-note">Based on 3-year avg growth (+0.76%/yr from 2025 baseline of 56,100 L)</div></div>
+  <div class="pred-card"><h4>2026 Leakage Forecast</h4><div class="pred-value">≈ 2,135 L</div><div class="pred-note">Projected 20% further reduction if 2025 repair trend continues</div></div>
+  <div class="pred-card"><h4>Projected Leakage Rate</h4><div class="pred-value">≈ 3.78%</div><div class="pred-note">Down from 4.72% in 2025. Trend: 2023 6.21% → 2024 9.24% → 2025 4.72% → 2026 ≈ 3.78%</div></div>
+  <div class="pred-card"><h4>Est. Leak Events (2026)</h4><div class="pred-value">≈ 20</div><div class="pred-note">Down from 27 events across 2023–2025, based on 2025's downward frequency</div></div>
+  <div class="pred-card"><h4>High-Risk Zone (2026)</h4><div class="pred-value">East Zone</div><div class="pred-note">Historically highest leakage (3,778 L total). Requires continued priority monitoring</div></div>`;
+
+Chart.defaults.font.family='-apple-system,"Segoe UI",system-ui,sans-serif';
+Chart.defaults.font.size=12; Chart.defaults.color='#5a6a7e';
+
+new Chart(document.getElementById('chartYearBar'),{type:'bar',data:{labels:['2023','2024','2025'],datasets:[{label:'Consumption (L)',data:[55335,57724,56100],backgroundColor:'rgba(29,111,164,0.80)',borderRadius:5},{label:'Leakage (L)',data:[3435,5334,2648],backgroundColor:'rgba(220,38,38,0.80)',borderRadius:5}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'top'}},scales:{y:{beginAtZero:true,grid:{color:'#f1f5f9'},ticks:{callback:v=>v.toLocaleString()}},x:{grid:{display:false}}}}});
+
+new Chart(document.getElementById('chartLeakPie'),{type:'doughnut',data:{labels:['Normal (73)','Leak Detected (27)'],datasets:[{data:[73,27],backgroundColor:['#22c55e','#ef4444'],borderWidth:2,borderColor:'#fff'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom'}},cutout:'60%'}});
+
+new Chart(document.getElementById('chartZoneLeak'),{type:'bar',data:{labels:['East Zone','South Zone','North Zone','Central Zone','West Zone'],datasets:[{label:'Total Leakage (L)',data:[3778,2592,2394,1916,737],backgroundColor:['#ef4444','#f97316','#eab308','#8b5cf6','#22c55e'],borderRadius:5}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{beginAtZero:true,grid:{color:'#f1f5f9'},ticks:{callback:v=>v.toLocaleString()}},y:{grid:{display:false}}}}});
+
+new Chart(document.getElementById('chartTrend'),{type:'line',data:{labels:records.map(r=>'#'+r.id),datasets:[{label:'Consumption (L)',data:records.map(r=>r.cons),borderColor:'#1d6fa4',backgroundColor:'rgba(29,111,164,0.07)',borderWidth:1.5,pointRadius:0,fill:true,tension:0.3}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:false,grid:{color:'#f1f5f9'},ticks:{callback:v=>v.toLocaleString()}},x:{grid:{display:false},ticks:{maxTicksLimit:10,font:{size:10}}}}}});
+
+new Chart(document.getElementById('chartRatingBar'),{type:'bar',data:{labels:['Low','Moderate','High','Very High'],datasets:[{label:'Readings',data:[26,25,25,24],backgroundColor:['#22c55e','#3b82f6','#f59e0b','#ef4444'],borderRadius:5}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,grid:{color:'#f1f5f9'},ticks:{stepSize:5}},x:{grid:{display:false}}}}});
+
+new Chart(document.getElementById('chartForecast'),{type:'line',data:{labels:['2023','2024','2025','2026 (Forecast)'],datasets:[{label:'Actual (L)',data:[55335,57724,56100,null],borderColor:'#1d6fa4',backgroundColor:'rgba(29,111,164,0.1)',borderWidth:2.5,pointRadius:5,fill:true,tension:0.3},{label:'Forecast (L)',data:[null,null,56100,56527],borderColor:'#f59e0b',borderWidth:2.5,borderDash:[6,4],pointRadius:5,fill:false,tension:0.3}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'top'}},scales:{y:{beginAtZero:false,grid:{color:'#f1f5f9'},ticks:{callback:v=>v.toLocaleString()}},x:{grid:{display:false}}}}});
+
+new Chart(document.getElementById('chartLeakRate'),{type:'line',data:{labels:['2023','2024','2025','2026 (Forecast)'],datasets:[{label:'Leakage Rate % (Actual)',data:[6.21,9.24,4.72,null],borderColor:'#ef4444',backgroundColor:'rgba(239,68,68,0.08)',borderWidth:2.5,pointRadius:5,fill:true,tension:0.3},{label:'Leakage Rate % (Forecast)',data:[null,null,4.72,3.78],borderColor:'#8b5cf6',borderWidth:2.5,borderDash:[6,4],pointRadius:5,fill:false,tension:0.3}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'top'}},scales:{y:{beginAtZero:true,grid:{color:'#f1f5f9'},ticks:{callback:v=>v+'%'}},x:{grid:{display:false}}}}});
+</script>
+</body>
+</html>
+
+
